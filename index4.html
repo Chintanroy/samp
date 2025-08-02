@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fixed GLTFLoader</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a1a;
+            overflow: hidden;
+        }
+        #container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-family: Arial, sans-serif;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="loading">Loading...</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/loaders/GLTFLoader.js"></script>
+    <script>
+        let scene, camera, renderer, doorGroup, frameGroup, handleGroup;
+        let ambientLight, directionalLight;
+        let autoRotateSpeed = 0.5;
+        let mouseX = 0, mouseY = 0;
+        let currentDoorModel = 'classic';
+        let currentHandleModel = 'classic';
+        let loadedModels = {};
+        let doorMaterials = [];
+        let handleMaterials = [];
+        let frameMaterials = [];
+
+        function init() {
+            // Create scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x2a2a2a);
+
+            // Create camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, 5);
+
+            // Create renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            // Add lights
+            ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+            scene.add(ambientLight);
+
+            directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(5, 10, 5);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            // Create groups
+            doorGroup = new THREE.Group();
+            frameGroup = new THREE.Group();
+            handleGroup = new THREE.Group();
+            
+            scene.add(doorGroup);
+            scene.add(frameGroup);
+            scene.add(handleGroup);
+
+            // Create basic door instead of loading GLTF
+            createBasicDoor();
+
+            // Hide loading
+            document.getElementById('loading').style.display = 'none';
+
+            // Add event listeners
+            window.addEventListener('resize', onWindowResize);
+            document.addEventListener('mousemove', onMouseMove);
+
+            // Start animation
+            animate();
+        }
+
+        function createBasicDoor() {
+            // Create door frame
+            const frameGeometry = new THREE.BoxGeometry(2.2, 4.2, 0.1);
+            const frameMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+            const frame = new THREE.Mesh(frameGeometry, frameMaterial);
+            frameGroup.add(frame);
+
+            // Create door panel
+            const doorGeometry = new THREE.BoxGeometry(2, 4, 0.05);
+            const doorMaterial = new THREE.MeshLambertMaterial({ color: 0xD2691E });
+            const door = new THREE.Mesh(doorGeometry, doorMaterial);
+            door.position.z = 0.075;
+            doorGroup.add(door);
+
+            // Create door panels (decorative)
+            const panelGeometry = new THREE.BoxGeometry(0.8, 1.5, 0.02);
+            const panelMaterial = new THREE.MeshLambertMaterial({ color: 0xCD853F });
+            
+            // Upper panels
+            const upperLeftPanel = new THREE.Mesh(panelGeometry, panelMaterial);
+            upperLeftPanel.position.set(-0.4, 1, 0.09);
+            doorGroup.add(upperLeftPanel);
+            
+            const upperRightPanel = new THREE.Mesh(panelGeometry, panelMaterial);
+            upperRightPanel.position.set(0.4, 1, 0.09);
+            doorGroup.add(upperRightPanel);
+            
+            // Lower panels
+            const lowerLeftPanel = new THREE.Mesh(panelGeometry, panelMaterial);
+            lowerLeftPanel.position.set(-0.4, -1, 0.09);
+            doorGroup.add(lowerLeftPanel);
+            
+            const lowerRightPanel = new THREE.Mesh(panelGeometry, panelMaterial);
+            lowerRightPanel.position.set(0.4, -1, 0.09);
+            doorGroup.add(lowerRightPanel);
+
+            // Create door handle
+            const handleGeometry = new THREE.CylinderGeometry(0.05, 0.05, 0.3);
+            const handleMaterial = new THREE.MeshLambertMaterial({ color: 0xFFD700 });
+            const handle = new THREE.Mesh(handleGeometry, handleMaterial);
+            handle.rotation.z = Math.PI / 2;
+            handle.position.set(0.7, 0, 0.1);
+            handleGroup.add(handle);
+
+            // Add handle knob
+            const knobGeometry = new THREE.SphereGeometry(0.08);
+            const knobMaterial = new THREE.MeshLambertMaterial({ color: 0xFFD700 });
+            const knob = new THREE.Mesh(knobGeometry, knobMaterial);
+            knob.position.set(0.85, 0, 0.1);
+            handleGroup.add(knob);
+
+            // Store materials for later use
+            doorMaterials.push(doorMaterial, panelMaterial);
+            handleMaterials.push(handleMaterial, knobMaterial);
+            frameMaterials.push(frameMaterial);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function onMouseMove(event) {
+            mouseX = (event.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(event.clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Auto rotate
+            if (doorGroup) {
+                doorGroup.rotation.y += autoRotateSpeed * 0.01;
+            }
+            if (frameGroup) {
+                frameGroup.rotation.y += autoRotateSpeed * 0.01;
+            }
+            if (handleGroup) {
+                handleGroup.rotation.y += autoRotateSpeed * 0.01;
+            }
+
+            // Mouse interaction
+            camera.position.x += (mouseX * 2 - camera.position.x) * 0.05;
+            camera.position.y += (mouseY * 2 - camera.position.y) * 0.05;
+            camera.lookAt(scene.position);
+
+            renderer.render(scene, camera);
+        }
+
+        // Initialize when page loads
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
